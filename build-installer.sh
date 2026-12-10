@@ -12,7 +12,10 @@ mkdir "$STAGE/root"
 VERSION=$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP_NAME/Contents/Info.plist")
 /usr/bin/pkgbuild --analyze --root "$STAGE/root" "$STAGE/components.plist"
 /usr/bin/plutil -replace 0.BundleIsRelocatable -bool NO "$STAGE/components.plist"
+/usr/bin/plutil -replace 0.BundleOverwriteAction -string upgrade "$STAGE/components.plist"
+/usr/bin/plutil -replace 0.BundleHasStrictIdentifier -bool YES "$STAGE/components.plist"
 COPYFILE_DISABLE=1 /usr/bin/pkgbuild --root "$STAGE/root" --component-plist "$STAGE/components.plist" \
+    --scripts "$PWD/scripts/installer" \
     --install-location /Applications --identifier local.aiusagetracker.menubar.installer \
     --version "$VERSION" "$STAGE/AIUsageTracker.pkg"
 cat > "$STAGE/Distribution.xml" <<'XML'

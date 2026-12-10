@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+# Installing on another volume does not replace the running app.
+[ "${3:-/}" = / ] || exit 0
+app='/Applications/AI Usage Tracker.app'
+executable="$app/Contents/MacOS/AIUsageTracker"
+bundle_id='local.aiusagetracker.menubar'
+console_uid=$(/usr/bin/stat -f %u /dev/console)
+
+tracker_bundle() {
+    [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist" 2>/dev/null)" = "$bundle_id" ]
+}
+
+if [ -e "$app" ] || [ -L "$app" ]; then
+    if [ -L "$app" ] || ! tracker_bundle "$app"; then
+        echo "The Applications folder contains another item named AI Usage Tracker.app." >&2
+        exit 1
+    fi
+fi
+
+tracker_pids() {
+    /bin/ps -axww -o pid= -o uid= -o comm= | /usr/bin/awk -v executable="$executable" -v console="$console_uid" '
+        {
+            path = $0
+            sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", path)
+            if (path == executable || (console != 0 && $2 == console && path ~ /[.]app\/Contents\/MacOS\/AIUsageTracker$/))
+                print $1 " " path
+        }
+    ' | while IFS=' ' read -r pid path; do
+        if [ "$path" = "$executable" ] || tracker_bundle "${path%/Contents/MacOS/AIUsageTracker}"; then
+            printf '%s\n' "$pid"
+        fi
+    done
+}
+
+pids=$(tracker_pids)
+for pid in $pids; do
+    /bin/kill -TERM "$pid" 2>/dev/null || true
+done
+
+attempt=0
+while [ -n "$(tracker_pids)" ]; do
+    if [ "$attempt" -ge 10 ]; then
+        echo "AI Usage Tracker is still running. Quit it before retrying the installation." >&2
+        exit 1
+    fi
+    attempt=$((attempt + 1))
+    /bin/sleep 1
+done

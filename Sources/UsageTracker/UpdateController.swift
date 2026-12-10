@@ -147,7 +147,7 @@ final class UpdateController: ObservableObject {
                     guard NSWorkspace.shared.open(package) else {
                         throw ReleaseError.install("macOS couldn’t open the installer. Open the release page to install manually.")
                     }
-                    status = "Complete the installation in macOS Installer, then reopen the tracker."
+                    status = "Complete the installation in macOS Installer. The tracker will restart when it finishes."
                 }
             } catch {
                 status = error.localizedDescription

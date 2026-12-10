@@ -4,6 +4,12 @@ import UsageCore
 
 private typealias ViewState<Value> = SwiftUI.State<Value>
 
+private struct AccountListHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 struct TrackerView: View {
     enum Page: Equatable { case overview, add, edit(UUID), importUsage(UUID), settings }
 
@@ -17,6 +23,7 @@ struct TrackerView: View {
     @ViewState private var cliPaths: [Provider: String] = [:]
     @ViewState private var pendingRemoval: Account?
     @ViewState private var dashboardText = ""
+    @ViewState private var accountListHeight: CGFloat = 140
 
     var body: some View {
         VStack(spacing: 0) {
@@ -107,21 +114,31 @@ struct TrackerView: View {
     }
 
     private var accountList: some View {
-        let estimatedHeight = store.accounts.reduce(0) { height, account in
-            height + 100 + account.metrics.count * 55
-        }
-        let height = CGFloat(min(475, max(140, estimatedHeight)))
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
+        ScrollView {
+            // Measure actual card heights so the scrollbar stays stable as cards enter view.
+            VStack(alignment: .leading, spacing: 10) {
                 ForEach(store.accounts) { account in accountCard(account) }
             }
             .padding(12)
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: AccountListHeight.self, value: geometry.size.height)
+                }
+            }
         }
-        .frame(height: height)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: accountListHeight)
+        .onPreferenceChange(AccountListHeight.self) { height in
+            let fitted = min(475, max(140, ceil(height)))
+            if accountListHeight != fitted { accountListHeight = fitted }
+        }
     }
 
     private func accountCard(_ account: Account) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let metrics = account.metrics
+        let pins = Set(account.selectedIDs)
+        let error = store.errors[account.id]
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(account.name).font(.headline).lineLimit(1)
@@ -153,18 +170,18 @@ struct TrackerView: View {
             if store.signingIn.contains(account.id) {
                 Text("Finish signing in in your browser and Terminal.").font(.caption).foregroundStyle(.secondary)
             } else {
-                if let error = store.errors[account.id] {
+                if let error {
                     Text(error).font(.caption).foregroundStyle(.orange)
                 }
-                ForEach(account.metrics) { metric in
+                ForEach(metrics) { metric in
                     Divider()
-                    metricRow(metric, account: account)
+                    metricRow(metric, account: account, pinned: pins.contains(metric.id), stale: error != nil)
                 }
                 if let usage = account.usage {
-                    if account.metrics.isEmpty {
+                    if metrics.isEmpty {
                         Text("This account reported no usage meters.").font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("\(store.errors[account.id] == nil ? "Updated" : "Last successful refresh") \(usage.fetchedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
+                    Text("\(error == nil ? "Updated" : "Last successful refresh") \(usage.fetchedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
                         .font(.caption2).foregroundStyle(.secondary)
                 } else if store.refreshing.contains(account.id) {
                     Text("Reading usage…").font(.caption).foregroundStyle(.secondary)
@@ -177,8 +194,7 @@ struct TrackerView: View {
         .background(.quaternary.opacity(0.52), in: RoundedRectangle(cornerRadius: 9))
     }
 
-    private func metricRow(_ metric: Metric, account: Account) -> some View {
-        let pinned = account.selectedIDs.contains(metric.id)
+    private func metricRow(_ metric: Metric, account: Account, pinned: Bool, stale: Bool) -> some View {
         let reset = metric.resetDescription ?? metric.resetsAt.map { $0.formatted(.dateTime.month(.abbreviated).day().hour().minute()) }
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
@@ -202,7 +218,7 @@ struct TrackerView: View {
             }
             Spacer(minLength: 6)
             Text(metric.usageLabel).font(.system(.subheadline, design: .monospaced).weight(.medium))
-                .monospacedDigit().foregroundStyle(store.errors[account.id] == nil ? .primary : .secondary)
+                .monospacedDigit().foregroundStyle(stale ? .secondary : .primary)
             Button { store.togglePin(metric, on: account.id) } label: {
                 Image(systemName: pinned ? "pin.fill" : "pin")
                     .foregroundStyle(pinned ? Color.accentColor : Color.secondary)

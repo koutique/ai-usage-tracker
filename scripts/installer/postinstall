@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+# Launch the installed copy in the current desktop session as that user.
+[ "${3:-/}" = / ] || exit 0
+app='/Applications/AI Usage Tracker.app'
+uid=$(/usr/bin/stat -f %u /dev/console)
+[ "$uid" -ne 0 ] || exit 0
+[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" = 'local.aiusagetracker.menubar' ] || exit 0
+
+if ! /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" /usr/bin/open -g "$app"; then
+    echo "Installation succeeded. Open AI Usage Tracker from Applications to start it." >&2
+fi

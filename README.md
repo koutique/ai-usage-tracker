@@ -3,7 +3,7 @@
 A menu bar app for Claude and ChatGPT subscription usage on macOS 14 or later. The meters show the percentage used. Each account can pin its own meters, and the menu lists every limit returned for the account. The defaults are Claude 5-hour and weekly, and ChatGPT weekly.
 
 1. Download the installer from [GitHub Releases](https://github.com/koutique/ai-usage-tracker/releases) and open it to install the app in **Applications**. The package includes a universal app for Apple silicon and Intel Macs.
-2. Open **AI Usage Tracker** from Applications. Click the gauge in the menu bar, then **Add account**. Sign in through the provider’s CLI or select an existing Claude Code or Codex profile folder. Repeat for each account or workspace.
+2. The installer starts **AI Usage Tracker** from Applications. Click the gauge in the menu bar, then **Add account**. Sign in through the provider’s CLI or select an existing Claude Code or Codex profile folder. Repeat for each account or workspace.
 3. Click the pin beside a metric to add or remove it from the menu bar. Click the account menu to change its short label or restore its default pins.
 4. Open **Settings** from the tracker menu and turn **Launch at login** on or off. If macOS requests approval, use **Open Login Items** in the same settings view.
 
@@ -15,7 +15,7 @@ Claude Code and the Codex CLI need to be installed for live usage. Set their exe
 
 Open **Settings → Check for Updates** to look for a release. The update window shows the release notes before installation. Automatic checking starts enabled, and automatic installation starts disabled. Both switches are in Settings.
 
-The app checks public GitHub Releases on startup and every 12 hours. It verifies the download against the selected asset’s SHA-256 digest from GitHub and verifies the app’s bundle identity, version, and macOS code signature before replacement. If macOS prevents changes to the current app location, the update window opens the verified `.pkg` for installation instead. That path can require administrator approval.
+The app checks public GitHub Releases on startup and every 12 hours. It verifies the download against the selected asset’s SHA-256 digest from GitHub and verifies the app’s bundle identity, version, and macOS code signature before replacement. If macOS prevents changes to the current app location, the update window opens the verified `.pkg` for installation instead. That path can require administrator approval. During installation, the package quits the old tracker, replaces its app bundle, and opens the new version in the active desktop session.
 
 ## Publishing releases
 

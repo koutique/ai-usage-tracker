@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1
+
+- Keep the account list steady while scrolling through cards of different heights.
+- Quit the running tracker during installation, replace the previous app bundle, and start the new version.
+
 ## 1.0
 
 - Track usage percentages for multiple Claude and ChatGPT accounts from the menu bar.

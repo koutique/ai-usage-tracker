@@ -56,12 +56,6 @@ struct UpdateInstaller {
         do {
             guard let executable = Bundle.main.executableURL else { throw ReleaseError.invalidApplication }
             try FileManager.default.copyItem(at: executable, to: helper)
-            try Self.swap(bundle, replacement)
-        } catch {
-            try? FileManager.default.removeItem(at: staging)
-            throw error
-        }
-        do {
             let process = Process()
             process.executableURL = helper
             process.arguments = [Self.helperFlag, String(getpid()), bundle.path, replacement.path]
@@ -69,9 +63,8 @@ struct UpdateInstaller {
             process.standardError = FileHandle.nullDevice
             try process.run()
         } catch {
-            try Self.swap(bundle, replacement)
             try? FileManager.default.removeItem(at: staging)
-            throw ReleaseError.install("The tracker couldn’t schedule its restart. The previous app was restored.")
+            throw ReleaseError.install("The tracker couldn’t schedule its update and restart.")
         }
     }
 
@@ -80,24 +73,43 @@ struct UpdateInstaller {
         guard arguments.dropFirst().first == helperFlag else { return nil }
         guard arguments.count == 5, let oldPID = Int32(arguments[2]), oldPID > 1 else { return 1 }
         let installed = URL(fileURLWithPath: arguments[3], isDirectory: true)
-        let previous = URL(fileURLWithPath: arguments[4], isDirectory: true)
-        let staging = previous.deletingLastPathComponent()
-        guard installed.pathExtension == "app", previous.lastPathComponent == bundleName,
+        let staged = URL(fileURLWithPath: arguments[4], isDirectory: true)
+        let staging = staged.deletingLastPathComponent()
+        guard installed.pathExtension == "app", staged.lastPathComponent == bundleName,
               staging.lastPathComponent.hasPrefix(stagingPrefix),
-              staging.deletingLastPathComponent() == installed.deletingLastPathComponent(),
-              Bundle(url: installed)?.bundleIdentifier == bundleIdentifier,
-              Bundle(url: previous)?.bundleIdentifier == bundleIdentifier else { return 1 }
+              staging.deletingLastPathComponent() == installed.deletingLastPathComponent() else { return 1 }
 
+        let files = FileManager.default
         let deadline = ProcessInfo.processInfo.systemUptime + 20
         while kill(oldPID, 0) == 0 && ProcessInfo.processInfo.systemUptime < deadline { usleep(100_000) }
+        guard kill(oldPID, 0) != 0,
+              let oldBundle = Bundle(url: installed), oldBundle.bundleIdentifier == bundleIdentifier,
+              let newBundle = Bundle(url: staged), newBundle.bundleIdentifier == bundleIdentifier,
+              let oldVersion = (oldBundle.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init),
+              let newVersion = (newBundle.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init),
+              oldVersion < newVersion else {
+            try? files.removeItem(at: staging)
+            return 1
+        }
+
         do {
-            if kill(oldPID, 0) == 0 { throw ReleaseError.install("The tracker did not quit after updating.") }
+            try swap(installed, staged)
+        } catch {
+            _ = try? run("/usr/bin/open", ["-n", installed.path])
+            try? files.removeItem(at: staging)
+            return 1
+        }
+
+        do {
             _ = try run("/usr/bin/open", ["-n", installed.path])
         } catch {
-            guard (try? swap(installed, previous)) != nil else { return 1 }
-            if kill(oldPID, 0) != 0 { _ = try? run("/usr/bin/open", ["-n", installed.path]) }
+            guard (try? swap(installed, staged)) != nil else { return 1 }
+            _ = try? run("/usr/bin/open", ["-n", installed.path])
+            try? files.removeItem(at: staging)
+            return 1
         }
-        try? FileManager.default.removeItem(at: staging)
+        // The displaced bundle stays available until Launch Services accepts the new one.
+        try? files.removeItem(at: staging)
         return 0
     }
 
