@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: macos-release-${{ github.repository }}
-  cancel-in-progress: false
+  # Allow a verified correction to replace an unfinished release run of the same version.
+  cancel-in-progress: ${{ contains(github.event.head_commit.message, '[supersede-release]') }}
 
 jobs:
   release:

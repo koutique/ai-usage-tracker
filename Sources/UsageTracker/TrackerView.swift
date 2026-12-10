@@ -4,12 +4,6 @@ import UsageCore
 
 private typealias ViewState<Value> = SwiftUI.State<Value>
 
-private struct AccountListHeight: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct TrackerView: View {
     enum Page: Equatable { case overview, add, edit(UUID), importUsage(UUID), settings }
 
@@ -23,7 +17,6 @@ struct TrackerView: View {
     @ViewState private var cliPaths: [Provider: String] = [:]
     @ViewState private var pendingRemoval: Account?
     @ViewState private var dashboardText = ""
-    @ViewState private var accountListHeight: CGFloat = 140
 
     var body: some View {
         VStack(spacing: 0) {
@@ -114,24 +107,20 @@ struct TrackerView: View {
     }
 
     private var accountList: some View {
-        ScrollView {
-            // Measure actual card heights so the scrollbar stays stable as cards enter view.
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(store.accounts) { account in accountCard(account) }
-            }
-            .padding(12)
-            .background {
-                GeometryReader { geometry in
-                    Color.clear.preference(key: AccountListHeight.self, value: geometry.size.height)
-                }
-            }
+        ViewThatFits(in: .vertical) {
+            accountCards.fixedSize(horizontal: false, vertical: true)
+            ScrollView { accountCards }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: 475)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: accountListHeight)
-        .onPreferenceChange(AccountListHeight.self) { height in
-            let fitted = min(475, max(140, ceil(height)))
-            if accountListHeight != fitted { accountListHeight = fitted }
+        .frame(maxHeight: 475)
+    }
+
+    private var accountCards: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(store.accounts) { account in accountCard(account) }
         }
+        .padding(12)
     }
 
     private func accountCard(_ account: Account) -> some View {
