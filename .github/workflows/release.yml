@@ -1,0 +1,77 @@
+name: Release macOS app
+
+on:
+  push:
+    paths:
+      - VERSION
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref_name == github.event.repository.default_branch && github.repository == 'koutique/ai-usage-tracker'
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Determine next release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/release_metadata.py version)
+          tag="v$version"
+          releases=$(gh release list --limit 100 --json tagName,isDraft,isPrerelease)
+          existing=$(jq -r --arg tag "$tag" '.[] | select(.tagName == $tag) | .isDraft' <<< "$releases")
+          if [[ "$existing" == false ]]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          previous=$(jq -r '.[] | select(.isDraft == false and .isPrerelease == false) | .tagName' <<< "$releases" \
+            | awk '/^v[1-9][0-9]*\.[0-9]$/' | sort -t. -k1.2,1n -k2,2n | tail -1)
+          python3 scripts/release_metadata.py validate-next --previous "$previous"
+          if [[ "$existing" == true ]]; then
+            draft_commit=$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)
+            if [[ "$draft_commit" != "$GITHUB_SHA" ]]; then
+              echo 'This version already has a draft from a different commit. Retry that workflow run.' >&2
+              exit 1
+            fi
+          fi
+          printf 'publish=true\nversion=%s\ntag=%s\n' "$version" "$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Run Swift tests
+        if: steps.version.outputs.publish == 'true'
+        run: swift test --disable-xctest
+
+      - name: Build universal app and installer
+        if: steps.version.outputs.publish == 'true'
+        run: ./scripts/build-release.sh
+
+      - name: Publish release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "AI Usage Tracker $VERSION" \
+              --notes-file dist/release-notes.md
+          fi
+          gh release upload "$TAG" --clobber "dist/AI-Usage-Tracker-$VERSION.zip" "dist/AI-Usage-Tracker-$VERSION.pkg"
+          gh release edit "$TAG" --draft=false --latest
